@@ -37,17 +37,19 @@ public sealed class StripeSubscriptionsUtil(IStripeClientUtil client) : IStripeS
     private async ValueTask<List<Subscription>> List(string? customerId, CancellationToken cancellationToken)
     {
         var api = await client.Get(cancellationToken);
-        var result = new List<Subscription>();
+        List<Subscription>? result = null;
+        var endpoint = api.V1.Subscriptions;
         string? cursor = null;
         do
         {
-            var page = await api.V1.Subscriptions.GetAsync(c => { c.QueryParameters.Customer = customerId; c.QueryParameters.Limit = 100;
+            var page = await endpoint.GetAsync(c => { c.QueryParameters.Customer = customerId; c.QueryParameters.Limit = 100;
                 c.QueryParameters.StartingAfter = cursor; c.QueryParameters.Status = GetSubscriptionsStatusParameter.All; }, cancellationToken);
             if (page?.Data is not { Count: > 0 }) break;
-            result.AddRange(page.Data);
+            if (result == null) result = page.Data;
+            else result.AddRange(page.Data);
             cursor = page.HasMore == true ? page.Data[^1].Id : null;
         } while (cursor != null);
-        return result;
+        return result ?? [];
     }
 
     public ValueTask<List<Subscription>> GetByCustomerId(string customerId, CancellationToken cancellationToken = default) => List(customerId, cancellationToken);
@@ -55,7 +57,7 @@ public sealed class StripeSubscriptionsUtil(IStripeClientUtil client) : IStripeS
     public async ValueTask<Subscription?> GetByUserId(string userId, CancellationToken cancellationToken = default)
     {
         var api = await client.Get(cancellationToken);
-        var page = await api.V1.Subscriptions.Search.GetAsync(c => c.QueryParameters.Query = $"metadata[\"userId\"]:\"{userId}\"", cancellationToken);
+        var page = await api.V1.Subscriptions.Search.GetAsync(c => { c.QueryParameters.Limit = 1; c.QueryParameters.Query = $"metadata[\"userId\"]:\"{userId}\""; }, cancellationToken);
         return page?.Data?.FirstOrDefault();
     }
 
